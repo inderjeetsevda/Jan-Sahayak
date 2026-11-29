@@ -1,0 +1,112 @@
+{
+  "name": "ComplaintDraft",
+  "type": "object",
+  "properties": {
+    "category_slug": {
+      "type": "string"
+    },
+    "department": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "applicant_name": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string"
+    },
+    "district": {
+      "type": "string"
+    },
+    "city": {
+      "type": "string"
+    },
+    "ward": {
+      "type": "string"
+    },
+    "incident_dates": {
+      "type": "string"
+    },
+    "contact": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "ready",
+        "redirected",
+        "submitted_externally",
+        "confirmed"
+      ],
+      "enumColors": [
+        "gray",
+        "yellow",
+        "blue",
+        "purple",
+        "green"
+      ],
+      "default": "draft"
+    },
+    "channel_name": {
+      "type": "string"
+    },
+    "channel_url": {
+      "type": "string"
+    },
+    "reference_number": {
+      "type": "string",
+      "description": "Recorded by the citizen from the official portal"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "category_slug",
+    "description"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

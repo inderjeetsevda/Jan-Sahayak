@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 216 44% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 216 44% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 216 44% 12%;
+
+    --primary: 216 62% 19%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 214 36% 96%;
+    --secondary-foreground: 216 44% 16%;
+
+    --muted: 214 30% 96%;
+    --muted-foreground: 215 17% 40%;
+
+    --accent: 30 92% 43%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 70% 44%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 26% 90%;
+    --input: 214 26% 87%;
+    --ring: 216 62% 19%;
+
+    --chart-1: 216 62% 30%;
+    --chart-2: 30 92% 48%;
+    --chart-3: 152 52% 34%;
+    --chart-4: 200 70% 45%;
+    --chart-5: 268 45% 55%;
+
+    --radius: 1rem;
+
+    --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+
+    --saffron: 30 92% 43%;
+    --india-green: 152 52% 30%;
+    --navy: 216 62% 19%;
+    --navy-deep: 216 62% 12%;
+
+    --sidebar-background: 214 36% 98%;
+    --sidebar-foreground: 216 30% 26%;
+    --sidebar-primary: 216 62% 19%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 214 30% 94%;
+    --sidebar-accent-foreground: 216 44% 16%;
+    --sidebar-border: 214 26% 90%;
+    --sidebar-ring: 216 62% 19%;
+  }
+
+  .dark {
+    --background: 217 44% 7%;
+    --foreground: 213 28% 95%;
+
+    --card: 217 40% 10%;
+    --card-foreground: 213 28% 95%;
+
+    --popover: 217 40% 10%;
+    --popover-foreground: 213 28% 95%;
+
+    --primary: 212 66% 56%;
+    --primary-foreground: 217 50% 8%;
+
+    --secondary: 217 30% 15%;
+    --secondary-foreground: 213 28% 95%;
+
+    --muted: 217 28% 16%;
+    --muted-foreground: 213 16% 68%;
+
+    --accent: 32 92% 56%;
+    --accent-foreground: 217 50% 8%;
+
+    --destructive: 0 62% 46%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 217 24% 19%;
+    --input: 217 24% 22%;
+    --ring: 212 66% 56%;
+
+    --saffron: 32 92% 56%;
+    --india-green: 152 44% 46%;
+    --navy: 212 66% 56%;
+    --navy-deep: 217 44% 7%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display;
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: hsl(var(--accent) / 0.22);
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-6 lg:px-8;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-accent;
+  }
+
+  .surface-card {
+    @apply rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(12,26,46,0.04),0_12px_32px_-18px_rgba(12,26,46,0.22)];
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-foreground;
+  }
+
+  .field-input {
+    @apply w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-ring/20;
+  }
+
+  .prose-civic {
+    @apply text-[15px] leading-relaxed text-muted-foreground;
+  }
+}
+
+@layer utilities {
+  .animate-rise {
+    animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .mic-pulse::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 999px;
+    border: 2px solid hsl(var(--accent) / 0.5);
+    animation: micPulse 1.8s ease-out infinite;
+  }
+
+  @keyframes micPulse {
+    0% {
+      transform: scale(0.92);
+      opacity: 0.8;
+    }
+    100% {
+      transform: scale(1.35);
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-rise,
+    .mic-pulse::after {
+      animation: none;
+    }
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}

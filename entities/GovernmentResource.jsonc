@@ -1,0 +1,134 @@
+{
+  "name": "GovernmentResource",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name of the official portal or service"
+    },
+    "department": {
+      "type": "string",
+      "description": "Government department responsible"
+    },
+    "description": {
+      "type": "string",
+      "description": "What this resource is for and why it is relevant"
+    },
+    "url": {
+      "type": "string",
+      "description": "Official government URL"
+    },
+    "domain_type": {
+      "type": "string",
+      "enum": [
+        "official",
+        "informational"
+      ],
+      "enumColors": [
+        "green",
+        "gray"
+      ],
+      "default": "official"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "national",
+        "state",
+        "district",
+        "local"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink",
+        "gray"
+      ],
+      "default": "national"
+    },
+    "state": {
+      "type": "string",
+      "description": "State this resource belongs to, if not national"
+    },
+    "category_slug": {
+      "type": "string",
+      "enum": [
+        "water",
+        "electricity",
+        "roads",
+        "municipal",
+        "ration",
+        "identity",
+        "pension",
+        "education",
+        "healthcare",
+        "police",
+        "land",
+        "other"
+      ],
+      "enumColors": [
+        "blue",
+        "yellow",
+        "gray",
+        "green",
+        "orange",
+        "purple",
+        "pink",
+        "blue",
+        "red",
+        "gray",
+        "yellow",
+        "purple"
+      ]
+    },
+    "online": {
+      "type": "boolean",
+      "default": true
+    },
+    "offline": {
+      "type": "boolean",
+      "default": false
+    },
+    "required_documents": {
+      "type": "string"
+    },
+    "procedure": {
+      "type": "string"
+    },
+    "verified": {
+      "type": "boolean",
+      "default": false,
+      "description": "True only when an administrator has confirmed the link and department"
+    },
+    "last_reviewed": {
+      "type": "string",
+      "description": "Date the directory entry was last checked (YYYY-MM-DD)"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "department",
+    "url"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

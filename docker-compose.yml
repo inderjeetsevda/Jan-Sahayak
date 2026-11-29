@@ -1,0 +1,8 @@
+
+services:
+  jansahayak:
+    build: .
+    container_name: jansahayak
+    ports:
+      - "8787:8787"
+    restart: unless-stopped
