@@ -1,39 +1,169 @@
-# Base44 App — TanStack Start
+# JanSahayak 🇮🇳
+### Aapki awaaz, aapki sahayata.
 
-A full-stack Base44 app: [TanStack Start](https://tanstack.com/start) (React 19, plain JavaScript) with file-based routes, server functions and server routes, server-rendered and hosted by Base44.
+**A Hindi-first AI-powered civic assistance platform that helps citizens understand and navigate public services.**
 
-## What is in the starter
+JanSahayak aims to make civic assistance more accessible through simple Hindi, Hinglish, voice input and conversational guidance.
 
-| Route | File |
-| --- | --- |
-| `/` | `src/routes/index.jsx` — a placeholder home page, replaced by the app's own |
+## 🌟 The Problem
 
-## Run locally
+Many citizens struggle to navigate civic services because of complicated procedures, language barriers, unclear documentation requirements and difficulty understanding where to raise complaints.
 
-```bash
-npm ci
-base44 login   # one-time per machine
-base44 link    # one-time per clone
-base44 dev     # local backend + app together
+JanSahayak addresses this gap through a simple, accessible interface for civic information and assistance.
+
+## 💡 Our Solution
+
+JanSahayak brings essential civic assistance into one platform, helping users understand their options and prepare the information they need.
+
+## ✨ Key Features
+
+- **Civic Complaint Assistance:** Guidance for common civic issues such as road damage, water supply, electricity and sanitation.
+- **Hindi-first Experience:** Designed around Hindi and Hinglish accessibility.
+- **Voice Input:** Supports voice-based interaction where the browser and device allow it.
+- **AI Assistant:** Conversational assistance for civic questions, subject to backend configuration.
+- **Government Service Guidance:** Helps users understand services and relevant procedures.
+- **Document Assistance:** Provides guidance and document checklists.
+- **Application Writer:** Helps prepare application and complaint drafts.
+- **Feedback and Accessibility:** Dedicated pages for feedback and accessibility information.
+
+> **Important:** JanSahayak is an assistance and drafting platform. A generated complaint or application is not automatically submitted to a government department. Users should verify official requirements and submit through the appropriate official channel.
+
+## 🛠️ Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| React 19 | User interface |
+| TanStack Start | Full-stack application framework |
+| Vite | Development and build tooling |
+| Tailwind CSS | Styling |
+| Base44 SDK | Backend integration |
+| Cloudflare Workers / Wrangler | Server runtime |
+| Docker | Containerized deployment |
+
+## 📁 Project Structure
+
+```text
+base/
+├── entities/             # Base44 data entity definitions
+├── src/
+│   ├── api/              # API client
+│   ├── components/       # Reusable UI components
+│   ├── hooks/            # Custom React hooks
+│   ├── lib/              # Application logic and utilities
+│   ├── routes/           # File-based application routes
+│   ├── server.js         # Server entry point
+│   └── start.js          # Application startup configuration
+├── Dockerfile
+├── docker-compose.yml
+├── package.json
+├── vite.config.js
+└── wrangler.jsonc
 ```
 
-## Build and publish
+## 🚀 Run with Docker (Recommended)
+
+Docker is the easiest way to start the application.
+
+### Prerequisites
+
+- Docker Desktop
+- Git
+
+### 1. Clone the repository
 
 ```bash
-npm run build         # -> dist/client (assets) + dist/server (the Worker)
-base44 deploy         # or publish from the Base44 builder
+git clone https://github.com/inderjeetsevda/Jan-Sahayak.git
+cd Jan-Sahayak
 ```
 
-There is no `index.html`: the HTML document is rendered on the server from `src/routes/__root.jsx`. The build runs through the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/), so dev and build both execute server code in `workerd`.
+### 2. Start the application
 
-## How the pieces fit
+```bash
+docker compose up --build
+```
 
-- **Pages** are files in `src/routes/`. A route's `loader` runs on the server for a document request and in the browser for a client navigation; `Route.useLoaderData()` gives the component the resolved data.
-- **Server functions** (in `src/lib/server-fns.js`, created with the first one) are RPCs created with `createServerFn`. `src/start.js` runs every one of them through `authMiddleware`, which sends the visitor's token along, so `context.getBase44()` returns a client acting as that visitor and entity access rules apply. `context.getBase44().asServiceRole` bypasses them, so use it only after authenticating the caller (`.middleware([requireUser])`) and checking they may access the records involved: server functions and server routes are public endpoints anyone can call with any input. See **Server Security** in `AGENTS.md`. Call it only in handlers that need Base44: it reads the platform headers, and a handler that never calls it works without them.
-- **Secrets** are read in server code with `import { secrets } from "base44:runtime"` → `secrets.get("NAME")`, inside a handler. Never `process.env`.
-- **Server routes** (`src/routes/api/*.js`) are raw HTTP endpoints for URLs something other than the app's own code requests (webhooks, downloads, feeds); the app's pages call server functions. `src/start.js` runs every request through `base44RequestMiddleware`, so their `server.handlers` receive the same `context.getBase44()` (`({ request, params, context }) => …`).
-- **Server-only code** lives in `*.server.js` files (TanStack refuses to bundle them for the browser).
-- **Auth** is resolved client-side after hydration (`useAuth()`); the server is anonymous on a document request, so give per-user pages `ssr: false`.
-- **Sign-in and gated pages** are not wired in the starter: `src/components/auth/` holds the pages (login, register, password reset, MCP consent) and a login gate for `src/routes/_authed/`, to add when the app needs them. See **Adding Authentication** in `AGENTS.md`.
-- **AI**: TanStack AI is installed and runs on the Base44 AI gateway, with no API key and usage billed to the app's AI credits. `gatewayModel(context.getBase44())` in `src/lib/ai.server.js` builds the adapter; `AGENTS.md` has a streaming chat example (a server function plus `useChat`).
-- **Caching**: the platform caches only what a route opts into via `headers()` (`Cache-Control: public, s-maxage=…`). Everything else is served fresh.
+### 3. Open the application
+
+Visit:
+
+http://localhost:8787
+
+To stop the application, press `Ctrl + C` in the terminal and run:
+
+```bash
+docker compose down
+```
+
+## 💻 Run Locally Without Docker
+
+### Prerequisites
+
+- Node.js 22 or later
+- npm
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/inderjeetsevda/Jan-Sahayak.git
+cd Jan-Sahayak
+```
+
+### 2. Install dependencies
+
+```bash
+npm ci --legacy-peer-deps
+```
+
+### 3. Start the development server
+
+```bash
+npm run dev
+```
+
+### 4. Build the application
+
+```bash
+npm run build
+```
+
+## ⚙️ Environment Configuration
+
+The project includes an `.env.example` file.
+
+To configure a connected Base44 backend, create a local `.env` file using the example:
+
+```env
+VITE_BASE44_APP_ID=your_base44_app_id
+VITE_BASE44_FUNCTIONS_VERSION=your_functions_version
+VITE_BASE44_APP_BASE_URL=https://your-base44-app-url
+```
+
+Replace the placeholder values with the configuration provided by your Base44 application.
+
+**Note:** The application can build and its frontend prototype can run without these values. Backend-dependent functionality, such as authenticated services and API requests, requires a correctly configured Base44 backend.
+
+Never commit your actual `.env` file or private credentials to GitHub.
+
+## 🔒 Responsible Use
+
+- The platform provides assistance and information, not official government decisions.
+- Users should verify information with the relevant government department.
+- Complaint drafts should not be represented as submitted complaints.
+- Eligibility and application approval must be confirmed by the relevant authority.
+
+## 🎯 Hackathon Project
+
+**Project:** JanSahayak  
+**Tagline:** Aapki awaaz, aapki sahayata.  
+**Track:** Civic Services  
+**Hackathon:** India Runs on Voice — Scaler × Wispr Flow
+
+Our vision is to make civic assistance easier to access, understand and use, regardless of language or technical background.
+
+## 📌 Project Repository
+
+GitHub: https://github.com/inderjeetsevda/Jan-Sahayak
+
+---
+
+*Built with the vision of making public services more accessible to every citizen.*
