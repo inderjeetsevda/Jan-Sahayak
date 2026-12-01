@@ -1,33 +1,52 @@
+
 import { getCategory, matchCategories, serviceCategories } from "@/lib/serviceCategories";
 
-// A rule-based civic assistant used when live AI is not reachable, and as the
-// instant first response for obvious problems. It never invents links,
-// reference numbers or outcomes — it only routes to the curated directory.
+// Rule-based civic assistant used when live AI is unavailable.
+// It does not invent links, reference numbers, procedures or outcomes.
 
 const EMERGENCY_WORDS = [
-  "aag", "aag lag", "fire", "jal raha", "jal rahi", "blast", "dhamaka", "accident", "durghatna",
-  "khatra", "danger", "emergency", "saanp", "saap", "drowning", "doob", "heart attack", "behosh",
-  "murder", "khoon", "attack", "badhta paani", "flood", "baadh", "collapse", "gir gaya",
-  "आग", "धमाका", "दुर्घटना", "खतरा", "बाढ़", "डूब", "बेहोश", "सांप",
+  "aag", "aag lag", "fire", "jal raha", "jal rahi", "blast", "dhamaka",
+  "accident", "durghatna", "khatra", "danger", "emergency", "saanp",
+  "saap", "drowning", "doob", "heart attack", "behosh", "murder",
+  "khoon", "attack", "badhta paani", "flood", "baadh", "collapse",
+  "gir gaya", "आग", "धमाका", "दुर्घटना", "खतरा", "बाढ़", "डूब",
+  "बेहोश", "सांप",
 ];
 
 const INTENTS = [
-  { intent: "application_writing", words: ["application", "aavedan", "apply", "likhni", "likhna", "letter", "आवेदन", "पत्र"] },
-  { intent: "tracking", words: ["status", "track", "reference", "complaint number", "kahan tak", "स्थिति", "ट्रैक"] },
-  { intent: "translation", words: ["translate", "english mein", "hindi mein", "अनुवाद"] },
-  { intent: "complaint_help", words: ["complaint", "shikayat", "complain", "report", "शिकायत", "रिपोर्ट"] },
-  { intent: "procedure_explanation", words: ["kaise", "how to", "process", "procedure", "kya chahiye", "documents", "कैसे", "प्रक्रिया", "दस्तावेज"] },
+  {
+    intent: "application_writing",
+    words: ["application", "aavedan", "apply", "likhni", "likhna", "letter", "आवेदन", "पत्र"],
+  },
+  {
+    intent: "tracking",
+    words: ["status", "track", "reference", "complaint number", "kahan tak", "स्थिति", "ट्रैक"],
+  },
+  {
+    intent: "translation",
+    words: ["translate", "english mein", "hindi mein", "अनुवाद"],
+  },
+  {
+    intent: "complaint_help",
+    words: ["complaint", "shikayat", "complain", "report", "शिकायत", "रिपोर्ट"],
+  },
+  {
+    intent: "procedure_explanation",
+    words: ["kaise", "how to", "process", "procedure", "kya chahiye", "documents", "कैसे", "प्रक्रिया", "दस्तावेज"],
+  },
 ];
 
 function detectIntent(text) {
   const q = text.toLowerCase();
-  const hit = INTENTS.find((entry) => entry.words.some((w) => q.includes(w)));
+  const hit = INTENTS.find((entry) =>
+    entry.words.some((word) => q.includes(word)),
+  );
   return hit ? hit.intent : "general";
 }
 
 function isEmergency(text) {
   const q = text.toLowerCase();
-  return EMERGENCY_WORDS.some((w) => q.includes(w));
+  return EMERGENCY_WORDS.some((word) => q.includes(word));
 }
 
 const FOLLOW_UP_BY_CATEGORY = {
@@ -50,8 +69,8 @@ export function localAssist(text, lang = "en") {
     return {
       reply:
         lang === "hi"
-          ? "Yeh aapaatkaleen sthiti lagti hai. Kripya turant 112 par call karein — police, fire ya ambulance ek hi number se milegi. Complaint baad mein darj kar sakte hain."
-          : "This sounds like an emergency. Please call 112 immediately — police, fire and ambulance all come through that number. A civic complaint can be filed afterwards.",
+          ? "यह आपातकालीन स्थिति लगती है। कृपया तुरंत 112 पर कॉल करें — पुलिस, अग्निशमन और एम्बुलेंस के लिए यही नंबर है।"
+          : "This sounds like an emergency. Please call 112 immediately — police, fire and ambulance services can be reached through this number.",
       intent: "emergency",
       category_slug: "",
       follow_up: "",
@@ -69,7 +88,7 @@ export function localAssist(text, lang = "en") {
     return {
       reply:
         lang === "hi"
-          ? "Main samajhna chahta hoon. Kripya thoda aur bataiye — kaun si samasya hai? Jaise paani, bijli, sadak, kachra, rashan, dastavej, pension, school, aspataal, police ya zameen se judi baat."
+          ? "मैं आपकी समस्या समझना चाहता हूँ। कृपया थोड़ा और बताइए — क्या मामला पानी, बिजली, सड़क, कचरा, राशन, दस्तावेज़, पेंशन, स्कूल, अस्पताल, पुलिस या जमीन से जुड़ा है?"
           : "I want to make sure I understand. Could you tell me a little more — is this about water, electricity, roads, garbage, ration, documents, pension, school, hospital, police or land?",
       intent: "general",
       category_slug: "",
@@ -81,16 +100,18 @@ export function localAssist(text, lang = "en") {
   }
 
   const cat = best;
+  const followUp = FOLLOW_UP_BY_CATEGORY[cat.slug] || "";
+
   const reply =
     lang === "hi"
-      ? `Samajh gaya. Yeh ${cat.nameHi} se judi samasya hai. Iske liye zimmedari ${cat.departmentHi} ki hoti hai. Aap "${cat.name}" wale page par zaroori dastavej, poora tareeka aur official shikayat channel dekh sakte hain. ${FOLLOW_UP_BY_CATEGORY[cat.slug] || ""}`
-      : `Understood. This falls under ${cat.name}. The responsible authority is usually ${cat.department}. You can open the ${cat.name} page to see the documents needed, the step-by-step procedure and the official complaint channel. ${FOLLOW_UP_BY_CATEGORY[cat.slug] || ""}`;
+      ? `समझ गया। यह ${cat.nameHi} से जुड़ा मामला है। इसके लिए आमतौर पर ${cat.departmentHi} जिम्मेदार होता है। आप "${cat.nameHi}" वाले पेज पर जरूरी दस्तावेज़, प्रक्रिया और आधिकारिक शिकायत माध्यम देख सकते हैं। ${followUp}`
+      : `Understood. This falls under ${cat.name}. The responsible authority is usually ${cat.department}. You can open the ${cat.name} page to see the required documents, procedure and official complaint channel. ${followUp}`;
 
   return {
     reply,
     intent,
     category_slug: cat.slug,
-    follow_up: FOLLOW_UP_BY_CATEGORY[cat.slug] || "",
+    follow_up: followUp,
     emergency: false,
     confidence: matches[0].score >= 5 ? "high" : "medium",
     demo: true,
@@ -98,15 +119,11 @@ export function localAssist(text, lang = "en") {
 }
 
 const EN_DOC = {
-  to: "To",
   subject: "Subject",
-  sir: "Respected Sir/Madam,",
+  salutation: "Respected Sir/Madam,",
   intro: (name, address, district) =>
-    `I, ${name || "[Your name]"}, resident of ${address || "[Your full address]"}${
-      district ? `, district ${district}` : ""
-    }, wish to bring the following matter to your kind attention.`,
-  request:
-    "I therefore request you to kindly look into this matter and take the necessary action as per the applicable rules at the earliest.",
+    `I, ${name || "[Your name]"}, resident of ${address || "[Your full address]"}${district ? `, district ${district}` : ""}, respectfully submit this application for your consideration.`,
+  request: "I therefore request you to kindly consider my application and take the necessary action as per the applicable rules.",
   thanks: "Thanking you.",
   yours: "Yours faithfully,",
   signature: "Signature",
@@ -114,20 +131,131 @@ const EN_DOC = {
 };
 
 const HI_DOC = {
-  to: "सेवा में,",
   subject: "विषय",
-  sir: "महोदय / महोदया,",
+  salutation: "महोदय / महोदया,",
   intro: (name, address, district) =>
-    `मैं ${name || "[आपका नाम]"}, निवासी ${address || "[आपका पूरा पता]"}${
-      district ? `, जिला ${district}` : ""
-    }, निम्नलिखित विषय आपके ध्यान में लाना चाहता/चाहती हूँ।`,
-  request:
-    "अतः आपसे विनम्र निवेदन है कि उक्त विषय की जाँच कर नियमानुसार आवश्यक कार्यवाही करने की कृपा करें।",
+    `मैं ${name || "[आपका नाम]"}, निवासी ${address || "[आपका पूरा पता]"}${district ? `, जिला ${district}` : ""}, सादर यह आवेदन आपके विचारार्थ प्रस्तुत करता/करती हूँ।`,
+  request: "अतः आपसे निवेदन है कि मेरे आवेदन पर विचार कर नियमानुसार आवश्यक कार्यवाही करने की कृपा करें।",
   thanks: "धन्यवाद।",
   yours: "भवदीय,",
   signature: "हस्ताक्षर",
   date: "दिनांक",
 };
+
+// Detect clearly identifiable language mismatches.
+// This is deliberately conservative: it does not pretend to translate text.
+function needsTranslation(text, targetLanguage) {
+  const value = text.trim();
+
+  if (!value) return false;
+
+  const hasDevanagari = /[\u0900-\u097F]/.test(value);
+
+  if (targetLanguage === "en" && hasDevanagari) {
+    return true;
+  }
+
+  if (targetLanguage === "hi" && !hasDevanagari) {
+    const englishWords = (
+      value.toLowerCase().match(/\b(the|this|that|please|want|need|would|application|apply|have|my|is|are|for|what|how|documents|submit)\b/g) || []
+    ).length;
+
+    return englishWords >= 2;
+  }
+
+  return false;
+}
+
+function detectApplicationPurpose(text) {
+  const q = text.toLowerCase();
+
+  const newApplicationWords = [
+    "new ration card",
+    "apply for ration card",
+    "application for ration card",
+    "naya ration card",
+    "naye ration card",
+    "naya card",
+    "ration card banwana",
+    "ration card banana",
+    "बनवाना",
+    "बनवाने",
+    "नया राशन कार्ड",
+    "नए राशन कार्ड",
+    "नया कार्ड",
+    "नया आवेदन",
+    "नया बनाना",
+  ];
+
+  const complaintWords = [
+    "not received",
+    "not getting",
+    "ration nahi mila",
+    "ration nahi mil raha",
+    "rashan nahi mila",
+    "शिकायत",
+    "नहीं मिला",
+    "नहीं मिल रहा",
+    "बंद कर दिया",
+    "गलत कटौती",
+  ];
+
+  if (complaintWords.some((word) => q.includes(word))) {
+    return "complaint";
+  }
+
+  if (newApplicationWords.some((word) => q.includes(word))) {
+    return "new_application";
+  }
+
+  if (
+    ["apply", "application", "aavedan", "आवेदन", "प्राप्त करना", "बनवाना"].some(
+      (word) => q.includes(word),
+    )
+  ) {
+    return "application";
+  }
+
+  if (["request", "निवेदन", "अनुरोध"].some((word) => q.includes(word))) {
+    return "request";
+  }
+
+  return "general";
+}
+
+function getPurposeText(purpose, category, language) {
+  const name = language === "en" ? category?.name : category?.nameHi;
+
+  if (language === "en") {
+    if (purpose === "new_application") {
+      return `Application for a new ${name || "service"} registration`;
+    }
+    if (purpose === "application") {
+      return `Application regarding ${name || "the requested service"}`;
+    }
+    if (purpose === "request") {
+      return `Request regarding ${name || "the requested service"}`;
+    }
+    if (purpose === "complaint") {
+      return `Complaint regarding ${name || "the civic issue"}`;
+    }
+    return `Application regarding ${name || "the requested matter"}`;
+  }
+
+  if (purpose === "new_application") {
+    return `${name || "सेवा"} के लिए नया आवेदन`;
+  }
+  if (purpose === "application") {
+    return `${name || "सेवा"} के संबंध में आवेदन`;
+  }
+  if (purpose === "request") {
+    return `${name || "सेवा"} के संबंध में निवेदन`;
+  }
+  if (purpose === "complaint") {
+    return `${name || "समस्या"} के संबंध में शिकायत`;
+  }
+  return `${name || "उक्त विषय"} के संबंध में आवेदन`;
+}
 
 export function buildApplicationTemplate({
   problem,
@@ -137,7 +265,11 @@ export function buildApplicationTemplate({
 }) {
   const lang = language === "en" ? "en" : "hi";
   const L = lang === "en" ? EN_DOC : HI_DOC;
-  const cat = categorySlug ? getCategory(categorySlug) : matchCategories(problem, 1)[0]?.category;
+  const originalProblem = (problem || "").trim();
+
+  const cat = categorySlug
+    ? getCategory(categorySlug)
+    : matchCategories(originalProblem, 1)[0]?.category;
 
   const department = cat
     ? lang === "en"
@@ -150,24 +282,32 @@ export function buildApplicationTemplate({
   const recipient =
     lang === "en" ? "The Competent Authority" : "सक्षम प्राधिकारी";
 
-  const subjectLine = cat
-    ? lang === "en"
-      ? `Complaint regarding ${cat.name.toLowerCase()}`
-      : `${cat.nameHi} संबंधी शिकायत`
-    : lang === "en"
-      ? "Complaint regarding a civic problem"
-      : "नागरिक समस्या संबंधी शिकायत";
+  const purpose = detectApplicationPurpose(originalProblem);
+  const subjectLine = getPurposeText(purpose, cat, lang);
+
+  const translationRequired = needsTranslation(originalProblem, lang);
+
+  let descriptionParagraph;
+
+  if (translationRequired) {
+    descriptionParagraph =
+      lang === "en"
+        ? "[Your original request is in another language. Please use the AI generation service to translate it into English before submitting this application.]"
+        : "[आपका मूल विवरण दूसरी भाषा में है। आवेदन जमा करने से पहले कृपया AI सेवा से इसका हिंदी अनुवाद करवाएँ।]";
+  } else {
+    descriptionParagraph = originalProblem;
+  }
 
   const paragraphs = [
     L.intro(details.name, details.address, details.district),
-    problem.trim(),
+    descriptionParagraph,
   ];
 
   if (details.dates) {
     paragraphs.push(
       lang === "en"
-        ? `The problem has been continuing since ${details.dates}.`
-        : `यह समस्या ${details.dates} से लगातार बनी हुई है।`,
+        ? `The matter relates to the following date or period: ${details.dates}.`
+        : `यह मामला निम्नलिखित तारीख या अवधि से संबंधित है: ${details.dates}।`,
     );
   }
 
@@ -197,21 +337,38 @@ export function buildApplicationTemplate({
     `(${L.signature})`,
   ].join("\n");
 
+  const missing = [];
+
+  if (!details.district) {
+    missing.push(lang === "en" ? "District" : "जिला");
+  }
+
+  if (translationRequired) {
+    missing.push(
+      lang === "en"
+        ? "Translate the original request into English using AI before submission"
+        : "आवेदन जमा करने से पहले मूल विवरण का हिंदी अनुवाद करवाएँ",
+    );
+  }
+
   return {
     title: subjectLine,
     recipient,
     department,
     subject: subjectLine,
-    salutation: L.sir,
+    salutation: L.salutation,
     body: paragraphs.join("\n\n"),
     requested_action: L.request,
     closing: signatureBlock,
-    missing: !details.district ? [lang === "en" ? "District" : "जिला"] : [],
+    missing,
     category_slug: cat?.slug || "",
     mode: "assisted",
   };
 }
 
 export function categoryOptions() {
-  return serviceCategories.map((c) => ({ value: c.slug, label: c.name }));
+  return serviceCategories.map((category) => ({
+    value: category.slug,
+    label: category.name,
+  }));
 }

@@ -1,0 +1,7 @@
+
+{
+  "name": "Jan Sahayak",
+  "site": {
+    "serveCommand": "npm run dev"
+  }
+}
