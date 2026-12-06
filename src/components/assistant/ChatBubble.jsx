@@ -1,8 +1,32 @@
-import { AlertTriangle, Bot, User } from "lucide-react";
+﻿import { useEffect, useState } from "react";
+import { AlertTriangle, Bot, Square, User, Volume2 } from "lucide-react";
+import { useLang } from "@/lib/LanguageContext";
+import { speak, speechLangFor, stopSpeaking } from "@/lib/voice";
 import { cn } from "@/lib/utils";
 
 export default function ChatBubble({ message }) {
   const isUser = message.role === "user";
+  const { lang } = useLang();
+  const [speaking, setSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (speaking) stopSpeaking();
+    };
+  }, [speaking]);
+
+  const toggleListen = () => {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    const started = speak(message.content, speechLangFor(lang), {
+      onEnd: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+    if (started) setSpeaking(true);
+  };
 
   return (
     <div className={cn("flex gap-3", isUser && "flex-row-reverse")}>
@@ -26,6 +50,33 @@ export default function ChatBubble({ message }) {
           )}
         >
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
+
+          {!isUser && (
+            <div className="mt-2.5 flex items-center justify-between border-t border-border/60 pt-2">
+              <button
+                type="button"
+                onClick={toggleListen}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                  speaking
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-secondary text-foreground hover:bg-secondary/80",
+                )}
+              >
+                {speaking ? (
+                  <>
+                    <Square className="h-3 w-3" aria-hidden="true" />
+                    Stop audio
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3 w-3" aria-hidden="true" />
+                    {lang === "en" ? "Listen" : "सुनें (Listen)"}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
 
         {message.demo && (

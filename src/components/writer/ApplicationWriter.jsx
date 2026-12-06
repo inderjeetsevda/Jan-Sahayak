@@ -60,7 +60,7 @@ const DEMO_SCENARIOS = [
   },
 ];
 
-export default function ApplicationWriter({ initialProblem = "" }) {
+export default function ApplicationWriter({ initialProblem = "", initialCategory = "" }) {
   const { lang, speechLang } = useLang();
   const { user } = useAuth();
   const callGenerate = useServerFn(generateApplication);
@@ -68,7 +68,7 @@ export default function ApplicationWriter({ initialProblem = "" }) {
 
   const [problem, setProblem] = useState(initialProblem);
   const [docLang, setDocLang] = useState(lang === "en" ? "en" : "hi");
-  const [categorySlug, setCategorySlug] = useState("");
+  const [categorySlug, setCategorySlug] = useState(initialCategory);
   const [details, setDetails] = useState({
     name: "",
     address: "",
@@ -141,6 +141,8 @@ export default function ApplicationWriter({ initialProblem = "" }) {
     if (initialProblem && !prefillRef.current) {
       prefillRef.current = true;
       setProblem(initialProblem);
+      if (initialCategory) setCategorySlug(initialCategory);
+      autoFillFromText(initialProblem);
     }
   }, [initialProblem]);
 
@@ -707,3 +709,4 @@ export default function ApplicationWriter({ initialProblem = "" }) {
     </>
   );
 }
+

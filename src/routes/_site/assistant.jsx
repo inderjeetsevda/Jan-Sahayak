@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+﻿import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, Loader2, Phone, RotateCcw, Save, Send, Volume2, VolumeX } from "lucide-react";
@@ -337,7 +337,7 @@ function AssistantPage() {
         </section>
 
         <aside className="space-y-4">
-          <DetectedService slug={detected.category_slug} intent={detected.intent} />
+          <DetectedService slug={detected.category_slug} intent={detected.intent} problemSummary={messages.filter((m) => m.role === "user").map((m) => m.content).join(" ")} />
 
           <div className="rounded-2xl border border-border bg-card p-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
