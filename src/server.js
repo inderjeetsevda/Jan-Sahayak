@@ -36,7 +36,7 @@ export default {
         }
 
         const targetLang = SARVAM_LANG_MAP[lang] || (lang.startsWith("en") ? "en-IN" : "hi-IN");
-        const speaker = targetLang === "en-IN" ? "anushka" : "manisha";
+        const speaker = targetLang === "en-IN" ? "priya" : "ritu";
 
         const sarvamRes = await fetch("https://api.sarvam.ai/text-to-speech", {
           method: "POST",
@@ -45,25 +45,28 @@ export default {
             "api-subscription-key": sarvamKey,
           },
           body: JSON.stringify({
-            inputs: [clean],
+            text: clean,
             target_language_code: targetLang,
             speaker,
-            pitch: 0,
-            pace: 1.0,
-            loudness: 1.5,
+            model: "bulbul:v3",
             speech_sample_rate: 22050,
             enable_preprocessing: true,
-            model: "bulbul:v2",
           }),
         });
 
-        const data = await sarvamRes.json();
+        const data = await sarvamRes.json().catch(() => ({}));
         if (!sarvamRes.ok || !data?.audios?.[0]) {
-          console.error("Sarvam TTS error:", sarvamRes.status, data);
-          return new Response(JSON.stringify({ error: "Sarvam TTS failed" }), {
-            status: 502,
-            headers: { "Content-Type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({
+              error: "Sarvam TTS failed",
+              status: sarvamRes.status,
+              details: data,
+            }),
+            {
+              status: 502,
+              headers: { "Content-Type": "application/json" },
+            }
+          );
         }
 
         const binary = atob(data.audios[0]);
@@ -77,8 +80,13 @@ export default {
           },
         });
       } catch (err) {
-        console.error("/api/tts error:", err);
-        return new Response("TTS error", { status: 500 });
+        return new Response(
+          JSON.stringify({ error: "TTS exception", message: err?.message || String(err) }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
       }
     }
     return startHandler(request, env, ctx);
