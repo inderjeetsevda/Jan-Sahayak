@@ -80,10 +80,7 @@ export async function callGeminiJson(prompt) {
   throw lastError || new Error("All Gemini models failed");
 }
 
-const TTS_MODELS = [
-  "gemini-2.5-flash-preview-tts",
-  "gemini-2.5-pro-preview-tts",
-];
+const TTS_MODELS = ["gemini-2.5-flash-preview-tts"];
 
 function pcmBase64ToWavBase64(pcmBase64, sampleRate = 24000) {
   const binary = atob(pcmBase64);
@@ -99,13 +96,13 @@ function pcmBase64ToWavBase64(pcmBase64, sampleRate = 24000) {
   view.setUint32(4, 36 + pcmLen, true);
   writeStr(8, "WAVE");
   writeStr(12, "fmt ");
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, 1, true); // Mono
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true); // Byte rate
-  view.setUint16(32, 2, true); // Block align
-  view.setUint16(34, 16, true); // Bits per sample
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
   writeStr(36, "data");
   view.setUint32(40, pcmLen, true);
 
@@ -132,21 +129,13 @@ export async function callGeminiSpeech(text, voiceName = "Aoede") {
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(5500),
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `Read the following civic assistance text clearly, warmly, and naturally at a steady, easy-to-understand pace in its native Indian language (Hindi, Hinglish, or Indian English):\n\n${text}`,
-                },
-              ],
-            },
-          ],
+          contents: [{ role: "user", parts: [{ text }] }],
           generationConfig: {
             responseModalities: ["AUDIO"],
             speechConfig: {
@@ -163,8 +152,7 @@ export async function callGeminiSpeech(text, voiceName = "Aoede") {
 
     if (!response.ok) {
       lastError = new Error(`Gemini TTS (${model}) failed with ${response.status}`);
-      if ([404, 429, 500, 502, 503, 504].includes(response.status)) continue;
-      throw lastError;
+      continue;
     }
 
     const inlineData = result.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
@@ -188,3 +176,4 @@ export async function callGeminiSpeech(text, voiceName = "Aoede") {
 
   throw lastError || new Error("Gemini TTS unavailable");
 }
+

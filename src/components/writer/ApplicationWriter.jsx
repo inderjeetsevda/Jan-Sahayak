@@ -21,7 +21,7 @@ import PageHero from "@/components/PageHero";
 import MicButton from "@/components/voice/MicButton";
 import ApplicationDocument, { buildFullText } from "@/components/writer/ApplicationDocument";
 import useVoiceInput from "@/hooks/useVoiceInput";
-import { speak, stopSpeaking } from "@/lib/voice";
+import { prewarmSpeech, speak, stopSpeaking } from "@/lib/voice";
 import { extractVoiceFormDetails, generateApplication } from "@/lib/server-fns";
 import { buildApplicationTemplate } from "@/lib/civicEngine";
 import { matchCategories, serviceCategories } from "@/lib/serviceCategories";
@@ -198,7 +198,9 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
       });
 
       if (response?.ok && response.result?.body) {
-        setDoc({ ...response.result, mode: "ai" });
+        const fullDoc = { ...response.result, mode: "ai" };
+        setDoc(fullDoc);
+        prewarmSpeech(buildFullText(fullDoc), targetLang === "hi" ? "hi-IN" : "en-IN");
       } else {
         setDoc(buildApplicationTemplate({ problem, language: targetLang, details, categorySlug }));
         setNotice(
@@ -704,5 +706,6 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
     </>
   );
 }
+
 
 

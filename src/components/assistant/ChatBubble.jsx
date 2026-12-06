@@ -1,31 +1,39 @@
 ﻿import { useEffect, useState } from "react";
-import { AlertTriangle, Bot, Square, User, Volume2 } from "lucide-react";
+import { AlertTriangle, Bot, Loader2, Square, User, Volume2 } from "lucide-react";
 import { useLang } from "@/lib/LanguageContext";
-import { speak, speechLangFor, stopSpeaking } from "@/lib/voice";
+import { prewarmSpeech, speak, speechLangFor, stopSpeaking } from "@/lib/voice";
 import { cn } from "@/lib/utils";
 
 export default function ChatBubble({ message }) {
   const isUser = message.role === "user";
   const { lang } = useLang();
-  const [speaking, setSpeaking] = useState(false);
+  const [audioState, setAudioState] = useState("idle"); // idle | loading | playing
+
+  useEffect(() => {
+    if (!isUser && message.content) {
+      prewarmSpeech(message.content, speechLangFor(lang));
+    }
+  }, [isUser, message.content, lang]);
 
   useEffect(() => {
     return () => {
-      if (speaking) stopSpeaking();
+      if (audioState !== "idle") stopSpeaking();
     };
-  }, [speaking]);
+  }, [audioState]);
 
   const toggleListen = () => {
-    if (speaking) {
+    if (audioState !== "idle") {
       stopSpeaking();
-      setSpeaking(false);
+      setAudioState("idle");
       return;
     }
+    setAudioState("loading");
     const started = speak(message.content, speechLangFor(lang), {
-      onEnd: () => setSpeaking(false),
-      onError: () => setSpeaking(false),
+      onStart: () => setAudioState("playing"),
+      onEnd: () => setAudioState("idle"),
+      onError: () => setAudioState("idle"),
     });
-    if (started) setSpeaking(true);
+    if (!started) setAudioState("idle");
   };
 
   return (
@@ -58,12 +66,17 @@ export default function ChatBubble({ message }) {
                 onClick={toggleListen}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
-                  speaking
+                  audioState !== "idle"
                     ? "bg-destructive/10 text-destructive"
                     : "bg-secondary text-foreground hover:bg-secondary/80",
                 )}
               >
-                {speaking ? (
+                {audioState === "loading" ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    Preparing audio…
+                  </>
+                ) : audioState === "playing" ? (
                   <>
                     <Square className="h-3 w-3" aria-hidden="true" />
                     Stop audio
