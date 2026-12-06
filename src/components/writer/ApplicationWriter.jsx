@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -12,13 +12,16 @@ import {
   RefreshCw,
   Save,
   Sparkles,
+  Square,
+  Volume2,
+  Wand2,
   X,
 } from "lucide-react";
 import PageHero from "@/components/PageHero";
 import MicButton from "@/components/voice/MicButton";
 import ApplicationDocument, { buildFullText } from "@/components/writer/ApplicationDocument";
 import useVoiceInput from "@/hooks/useVoiceInput";
-import { generateApplication } from "@/lib/server-fns";
+import { extractVoiceFormDetails, generateApplication } from "@/lib/server-fns";
 import { buildApplicationTemplate } from "@/lib/civicEngine";
 import { matchCategories, serviceCategories } from "@/lib/serviceCategories";
 import { useLang } from "@/lib/LanguageContext";
@@ -42,10 +45,26 @@ const DETAIL_FIELDS = [
   { key: "reference", label: "Consumer / reference no. (if any)", ph: "Optional" },
 ];
 
+const DEMO_SCENARIOS = [
+  {
+    label: "⚡ Power Outage (Hinglish)",
+    text: "Mera naam Ramesh Sharma hai, main Sanganer Jaipur se bol raha hoon. Hamare Ward 14 mein pichhle 3 din se bijli nahi aa rahi hai, consumer number 449201 hai.",
+  },
+  {
+    label: "💧 Water Supply (Hindi)",
+    text: "मेरा नाम सुनीता देवी है, पता प्लॉट 22 मानसरोवर जयपुर। पिछले एक सप्ताह से हमारे मोहल्ले में पीने के पानी की सप्लाई बंद है।",
+  },
+  {
+    label: "🛣️ Damaged Road (English)",
+    text: "My name is Arvind Verma from Malviya Nagar, Jaipur. The main lane near Block C has deep potholes since last month causing daily accidents.",
+  },
+];
+
 export default function ApplicationWriter({ initialProblem = "" }) {
   const { lang, speechLang } = useLang();
   const { user } = useAuth();
   const callGenerate = useServerFn(generateApplication);
+  const callExtract = useServerFn(extractVoiceFormDetails);
 
   const [problem, setProblem] = useState(initialProblem);
   const [docLang, setDocLang] = useState(lang === "en" ? "en" : "hi");
@@ -61,6 +80,8 @@ export default function ApplicationWriter({ initialProblem = "" }) {
   const [showDetails, setShowDetails] = useState(false);
   const [doc, setDoc] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -70,10 +91,51 @@ export default function ApplicationWriter({ initialProblem = "" }) {
   const docRef = useRef(null);
   const prefillRef = useRef(false);
 
+  const autoFillFromText = async (spokenText) => {
+    if (!spokenText || spokenText.trim().length < 8) return;
+    setExtracting(true);
+    try {
+      const res = await callExtract({ data: { transcript: spokenText.trim() } });
+      if (res?.ok && res.extracted) {
+        const ex = res.extracted;
+        const hasAnyField = ex.name || ex.district || ex.address || ex.contact || ex.dates || ex.reference;
+        if (hasAnyField) {
+          setDetails((prev) => ({
+            name: ex.name || prev.name,
+            district: ex.district || prev.district,
+            address: ex.address || prev.address,
+            contact: ex.contact || prev.contact,
+            dates: ex.dates || prev.dates,
+            reference: ex.reference || prev.reference,
+          }));
+          setShowDetails(true);
+          setNotice("Voice auto-fill extracted your personal details into the form below.");
+        }
+        if (ex.category_slug) setCategorySlug(ex.category_slug);
+      }
+    } catch {
+      /* keep user text intact if extraction fails */
+    } finally {
+      setExtracting(false);
+    }
+  };
+
   const { supported, listening, interim, error, toggle } = useVoiceInput({
     lang: speechLang,
-    onResult: (text) => setProblem((prev) => (prev ? `${prev} ${text}` : text)),
+    onResult: (text) => {
+      const combined = problem ? `${problem} ${text}` : text;
+      setProblem(combined);
+      autoFillFromText(combined);
+    },
   });
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (initialProblem && !prefillRef.current) {
@@ -92,11 +154,36 @@ export default function ApplicationWriter({ initialProblem = "" }) {
     if (match) setCategorySlug(match.category.slug);
   }, [problem, categorySlug]);
 
+  const toggleReadAloud = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !doc) {
+      setNotice("Read-aloud audio is not supported in this browser.");
+      return;
+    }
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(buildFullText(doc));
+    utterance.lang = docLang === "hi" ? "hi-IN" : "en-IN";
+    utterance.rate = 0.95;
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
   const generate = async (languageOverride) => {
     const targetLang = languageOverride || docLang;
+    if (languageOverride) setDocLang(languageOverride);
     if (problem.trim().length < 10) {
       setNotice("Please describe your problem in a little more detail (at least a sentence).");
       return;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
     }
     setBusy(true);
     setNotice("");
@@ -225,12 +312,29 @@ export default function ApplicationWriter({ initialProblem = "" }) {
       <PageHero
         eyebrow="AI application writer"
         title="Your voice. Your words. A proper government application."
-        description="Explain your problem the way you would to a neighbour. Jan Sahayak identifies the department, asks only what is missing, and prepares a formal application in Hindi or English that you can review, edit and print."
+        description="Speak naturally with your name, address, and problem. Jan Sahayak auto-fills your details, identifies the department, and prepares a formal application in Hindi or English that you can listen to, edit, and print."
       />
 
       <div className="container-page grid gap-6 py-8 lg:grid-cols-2 lg:py-10">
         <section className="no-print space-y-5">
           <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11.5px] font-medium text-muted-foreground mr-1">Try sample:</span>
+              {DEMO_SCENARIOS.map((demo) => (
+                <button
+                  key={demo.label}
+                  type="button"
+                  onClick={() => {
+                    setProblem(demo.text);
+                    autoFillFromText(demo.text);
+                  }}
+                  className="rounded-full border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-secondary"
+                >
+                  {demo.label}
+                </button>
+              ))}
+            </div>
+
             <label htmlFor="problem" className="field-label">
               What is your problem?
             </label>
@@ -239,24 +343,42 @@ export default function ApplicationWriter({ initialProblem = "" }) {
               value={listening && interim ? `${problem} ${interim}`.trim() : problem}
               onChange={(e) => setProblem(e.target.value)}
               rows={5}
-              placeholder="Mujhe apne area ke electricity department ko application deni hai kyunki hamare yahan pichhle teen din se light nahi aa rahi hai."
+              placeholder="Mera naam Ramesh hai, main Jaipur ke Sanganer se bol raha hoon. Hamare area mein pichhle teen din se bijli nahi aa rahi hai."
               className="field-input resize-none text-[14px] leading-relaxed"
             />
 
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <MicButton
-                listening={listening}
-                onClick={toggle}
-                size="sm"
-                label={listening ? "Stop recording" : "Speak your problem"}
-              />
-              <span className="text-[12px] text-muted-foreground">
-                {listening
-                  ? "Listening… speak naturally, then pause."
-                  : supported
-                    ? "Tap the microphone and speak instead of typing."
-                    : "Voice input is not supported in this browser — please type."}
-              </span>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <MicButton
+                  listening={listening}
+                  onClick={toggle}
+                  size="sm"
+                  label={listening ? "Stop recording" : "Speak & auto-fill"}
+                />
+                <span className="text-[12px] text-muted-foreground">
+                  {listening
+                    ? "Listening… mention your name, area & issue."
+                    : supported
+                      ? "Speak once — details auto-fill below."
+                      : "Voice input not supported here — please type."}
+                </span>
+              </div>
+
+              {problem.trim().length >= 12 && (
+                <button
+                  type="button"
+                  onClick={() => autoFillFromText(problem)}
+                  disabled={extracting}
+                  className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-[11.5px] font-semibold text-foreground hover:bg-secondary/80 disabled:opacity-50"
+                >
+                  {extracting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Wand2 className="h-3 w-3" />
+                  )}
+                  {extracting ? "Extracting…" : "Auto-fill details"}
+                </button>
+              )}
             </div>
 
             {error && <p className="mt-3 text-[12px] text-destructive">{error}</p>}
@@ -301,7 +423,7 @@ export default function ApplicationWriter({ initialProblem = "" }) {
               onClick={() => setShowDetails((v) => !v)}
               className="mt-4 text-[12.5px] font-semibold text-primary underline-offset-2 hover:underline"
             >
-              {showDetails ? "Hide my details" : "Add my details (recommended)"}
+              {showDetails ? "Hide my details" : "Add / review my details (recommended)"}
             </button>
 
             {showDetails && (
@@ -370,13 +492,35 @@ export default function ApplicationWriter({ initialProblem = "" }) {
                 Your application will appear here
               </p>
               <p className="mt-1.5 max-w-xs text-[12.5px] leading-relaxed text-muted-foreground">
-                Describe the problem, add your details, and press generate. You can edit every line
-                before printing.
+                Describe the problem by voice or pick a sample above, then press generate. You can
+                listen to the draft aloud or edit every line before printing.
               </p>
             </div>
           ) : (
             <>
               <div className="no-print flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={toggleReadAloud}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[12px] font-semibold transition-colors ${
+                    speaking
+                      ? "bg-destructive text-destructive-foreground"
+                      : "bg-primary text-primary-foreground hover:bg-primary/90"
+                  }`}
+                >
+                  {speaking ? (
+                    <>
+                      <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                      Stop audio
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {docLang === "hi" ? "सुनें (Listen)" : "Listen"}
+                    </>
+                  )}
+                </button>
+
                 {!editing ? (
                   <button
                     type="button"
@@ -542,6 +686,10 @@ export default function ApplicationWriter({ initialProblem = "" }) {
                 <button
                   type="button"
                   onClick={() => {
+                    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                      window.speechSynthesis.cancel();
+                      setSpeaking(false);
+                    }
                     setDoc(null);
                     setProblem("");
                     setNotice("");

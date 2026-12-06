@@ -481,3 +481,35 @@ export const verifyEmailOtp = createServerFn({ method: "POST" })
 
     return { ok: true, verified: true };
   });
+
+// ------------------------------------------------------
+// VOICE-TO-FORM AUTO-FILL EXTRACTION
+// ------------------------------------------------------
+
+export const extractVoiceFormDetails = createServerFn({ method: "POST" })
+  .validator(z.object({ transcript: z.string().min(4).max(2000) }))
+  .handler(async ({ data }) => {
+    try {
+      const prompt = `Extract structured citizen application fields from this spoken Indian civic request (Hindi, Hinglish, or English).
+Never invent missing facts. Return ONLY valid JSON with these exact keys (use empty string "" if not mentioned):
+{
+  "clean_problem": "clear summary of the civic issue or service request",
+  "category_slug": "one of: ${serviceCategories.map((c) => c.slug).join(", ")} or empty string",
+  "name": "applicant full name if mentioned",
+  "district": "district or city if mentioned",
+  "address": "street, ward, colony, or village if mentioned",
+  "contact": "phone number if mentioned",
+  "dates": "duration or date since issue started if mentioned",
+  "reference": "consumer, meter, ration card, or application number if mentioned"
+}
+
+SPOKEN TRANSCRIPT:
+${JSON.stringify(data.transcript)}`;
+
+      const extracted = await callGeminiJson(prompt);
+      return { ok: true, extracted };
+    } catch (err) {
+      console.error("Voice form extraction error:", err);
+      return { ok: false };
+    }
+  });
