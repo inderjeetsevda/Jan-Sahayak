@@ -25,31 +25,46 @@ export function stopSpeaking() {
     }
     currentAudio = null;
   }
-  if (typeof window !== "undefined" && window.speechSynthesis) {
-    window.speechSynthesis.cancel();
-  }
 }
 
 function cleanText(text) {
   return text.replace(/[*#_`~]/g, "").replace(/\s+/g, " ").trim();
 }
 
-function fetchTtsBlobUrl(text, lang) {
+function splitFastSentences(text) {
   const clean = cleanText(text);
-  const key = `${lang}:${clean}`;
+  if (!clean) return [];
+  const parts = clean.match(/[^।.!?]+[।.!?]+|[^।.!?]+$/g) || [clean];
+  const chunks = [];
+  let buf = "";
+  for (const part of parts) {
+    const maxLen = chunks.length === 0 ? 140 : 320;
+    if ((buf + " " + part).trim().length > maxLen && buf) {
+      chunks.push(buf.trim());
+      buf = part;
+    } else {
+      buf = `${buf} ${part}`.trim();
+    }
+  }
+  if (buf) chunks.push(buf.trim());
+  return chunks;
+}
+
+function fetchTtsBlobUrl(chunk, lang) {
+  const key = `${lang}:${chunk}`;
   if (audioBlobCache.has(key)) return Promise.resolve(audioBlobCache.get(key));
   if (inflightFetches.has(key)) return inflightFetches.get(key);
 
   const promise = fetch("/api/tts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: clean, lang }),
+    body: JSON.stringify({ text: chunk, lang }),
   })
     .then(async (res) => {
       inflightFetches.delete(key);
       if (!res.ok) return null;
       const blob = await res.blob();
-      if (!blob || blob.size < 100) return null;
+      if (!blob || blob.size < 200) return null;
       const url = URL.createObjectURL(blob);
       audioBlobCache.set(key, url);
       return url;
@@ -65,65 +80,56 @@ function fetchTtsBlobUrl(text, lang) {
 
 export function prewarmSpeech(text, lang = "hi-IN") {
   if (typeof window === "undefined" || !text?.trim()) return;
-  fetchTtsBlobUrl(text, lang);
-}
-
-function browserFallbackSpeak(text, lang, { onStart, onEnd, onError } = {}) {
-  if (typeof window === "undefined" || !window.speechSynthesis) {
-    onError?.();
-    return false;
-  }
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(cleanText(text));
-    utterance.lang = lang;
-    utterance.rate = 0.96;
-    utterance.onstart = () => onStart?.();
-    utterance.onend = () => onEnd?.();
-    utterance.onerror = () => onError?.();
-    window.speechSynthesis.speak(utterance);
-    return true;
-  } catch {
-    onError?.();
-    return false;
-  }
+  const chunks = splitFastSentences(text);
+  chunks.slice(0, 2).forEach((chunk) => {
+    fetchTtsBlobUrl(chunk, lang);
+  });
 }
 
 export function speak(text, lang = "hi-IN", { onStart, onEnd, onError } = {}) {
   if (typeof window === "undefined" || !text?.trim()) return false;
   stopSpeaking();
   const playId = currentPlayId;
-  const clean = cleanText(text);
+  const chunks = splitFastSentences(text);
+  if (!chunks.length) return false;
 
-  const playUrl = (url) => {
-    if (playId !== currentPlayId) return;
-    const audio = new Audio(url);
-    currentAudio = audio;
-    audio.onplaying = () => {
-      if (playId === currentPlayId) onStart?.();
-    };
-    audio.onended = () => {
-      if (currentAudio === audio) currentAudio = null;
-      if (playId === currentPlayId) onEnd?.();
-    };
-    audio.onerror = () => {
-      if (currentAudio === audio) currentAudio = null;
-      browserFallbackSpeak(clean, lang, { onStart, onEnd, onError });
-    };
-    audio.play().catch(() => {
-      browserFallbackSpeak(clean, lang, { onStart, onEnd, onError });
-    });
-  };
+  const chunkPromises = chunks.map((chunk) => fetchTtsBlobUrl(chunk, lang));
 
-  // If pre-warmed or cached, plays in 0 ms! Otherwise fetches compact MP3 (~300-500 ms)
-  fetchTtsBlobUrl(clean, lang).then((url) => {
-    if (playId !== currentPlayId) return;
-    if (url) {
-      playUrl(url);
-    } else {
-      browserFallbackSpeak(clean, lang, { onStart, onEnd, onError });
+  (async () => {
+    let started = false;
+    for (let i = 0; i < chunkPromises.length; i += 1) {
+      if (playId !== currentPlayId) return;
+      const url = await chunkPromises[i];
+      if (playId !== currentPlayId) return;
+
+      if (!url) {
+        if (!started) onError?.();
+        else onEnd?.();
+        return;
+      }
+
+      await new Promise((resolve) => {
+        const audio = new Audio(url);
+        currentAudio = audio;
+        audio.onplaying = () => {
+          if (!started) {
+            started = true;
+            onStart?.();
+          }
+        };
+        audio.onended = () => {
+          if (currentAudio === audio) currentAudio = null;
+          resolve();
+        };
+        audio.onerror = () => {
+          if (currentAudio === audio) currentAudio = null;
+          resolve();
+        };
+        audio.play().catch(() => resolve());
+      });
     }
-  });
+    if (playId === currentPlayId) onEnd?.();
+  })();
 
   return true;
 }
