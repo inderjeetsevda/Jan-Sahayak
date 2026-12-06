@@ -21,6 +21,7 @@ import PageHero from "@/components/PageHero";
 import MicButton from "@/components/voice/MicButton";
 import ApplicationDocument, { buildFullText } from "@/components/writer/ApplicationDocument";
 import useVoiceInput from "@/hooks/useVoiceInput";
+import { speak, stopSpeaking } from "@/lib/voice";
 import { extractVoiceFormDetails, generateApplication } from "@/lib/server-fns";
 import { buildApplicationTemplate } from "@/lib/civicEngine";
 import { matchCategories, serviceCategories } from "@/lib/serviceCategories";
@@ -132,7 +133,7 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
   useEffect(() => {
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
+        stopSpeaking();
       }
     };
   }, []);
@@ -157,23 +158,17 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
   }, [problem, categorySlug]);
 
   const toggleReadAloud = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window) || !doc) {
-      setNotice("Read-aloud audio is not supported in this browser.");
-      return;
-    }
+    if (!doc) return;
     if (speaking) {
-      window.speechSynthesis.cancel();
+      stopSpeaking();
       setSpeaking(false);
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(buildFullText(doc));
-    utterance.lang = docLang === "hi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.95;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    const started = speak(buildFullText(doc), docLang === "hi" ? "hi-IN" : "en-IN", {
+      onEnd: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+    if (started) setSpeaking(true);
   };
 
   const generate = async (languageOverride) => {
@@ -184,7 +179,7 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
       return;
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+      stopSpeaking();
       setSpeaking(false);
     }
     setBusy(true);
@@ -689,7 +684,7 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
                   type="button"
                   onClick={() => {
                     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-                      window.speechSynthesis.cancel();
+                      stopSpeaking();
                       setSpeaking(false);
                     }
                     setDoc(null);
@@ -709,4 +704,5 @@ export default function ApplicationWriter({ initialProblem = "", initialCategory
     </>
   );
 }
+
 

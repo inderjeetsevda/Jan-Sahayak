@@ -1,4 +1,4 @@
-import { callGeminiJson } from "@/lib/gemini.server";
+﻿import { callGeminiJson, callGeminiSpeech } from "@/lib/gemini.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { serviceCategories } from "@/lib/serviceCategories";
@@ -510,6 +510,28 @@ ${JSON.stringify(data.transcript)}`;
       return { ok: true, extracted };
     } catch (err) {
       console.error("Voice form extraction error:", err);
+      return { ok: false };
+    }
+  });
+
+// ------------------------------------------------------
+// NEURAL TEXT-TO-SPEECH (HINDI & INDIAN ENGLISH)
+// ------------------------------------------------------
+
+export const synthesizeSpeech = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      text: z.string().min(1).max(3000),
+      lang: z.string().default("hi-IN"),
+    })
+  )
+  .handler(async ({ data }) => {
+    try {
+      const voiceName = data.lang.startsWith("en") ? "Puck" : "Aoede";
+      const audio = await callGeminiSpeech(data.text, voiceName);
+      return { ok: true, ...audio };
+    } catch (err) {
+      console.error("Neural TTS error:", err);
       return { ok: false };
     }
   });
