@@ -122,58 +122,50 @@ export async function callGeminiSpeech(text, voiceName = "Aoede") {
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
 
-  let lastError = null;
-
-  for (const model of TTS_MODELS) {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(5500),
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName },
-              },
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODELS[0]}:generateContent`,
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(4500),
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text }] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
             },
           },
-        }),
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      lastError = new Error(`Gemini TTS (${model}) failed with ${response.status}`);
-      continue;
+        },
+      }),
     }
+  );
 
-    const inlineData = result.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
-    if (!inlineData?.data) {
-      lastError = new Error(`Gemini TTS (${model}) returned no audio`);
-      continue;
-    }
-
-    const mime = inlineData.mimeType || "audio/L16;rate=24000";
-    if (mime.includes("wav") || mime.includes("mp3") || mime.includes("ogg")) {
-      return { audioBase64: inlineData.data, mimeType: mime };
-    }
-
-    const rateMatch = mime.match(/rate=(\d+)/);
-    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-    return {
-      audioBase64: pcmBase64ToWavBase64(inlineData.data, sampleRate),
-      mimeType: "audio/wav",
-    };
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(`Gemini TTS failed with ${response.status}`);
   }
 
-  throw lastError || new Error("Gemini TTS unavailable");
+  const inlineData = result.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
+  if (!inlineData?.data) {
+    throw new Error("Gemini TTS returned no audio");
+  }
+
+  const mime = inlineData.mimeType || "audio/L16;rate=24000";
+  if (mime.includes("wav") || mime.includes("mp3") || mime.includes("ogg")) {
+    return { audioBase64: inlineData.data, mimeType: mime };
+  }
+
+  const rateMatch = mime.match(/rate=(\d+)/);
+  const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+  return {
+    audioBase64: pcmBase64ToWavBase64(inlineData.data, sampleRate),
+    mimeType: "audio/wav",
+  };
 }
+
 

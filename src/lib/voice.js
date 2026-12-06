@@ -1,21 +1,10 @@
 ﻿import { LANGUAGES } from "@/lib/i18n";
+import { synthesizeSpeech } from "@/lib/server-fns";
 
+let currentAudio = null;
 let currentPlayId = 0;
-let cachedVoices = [];
-
-function loadVoices() {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
-  const list = window.speechSynthesis.getVoices() || [];
-  if (list.length > 0) cachedVoices = list;
-  return cachedVoices;
-}
-
-if (typeof window !== "undefined" && "speechSynthesis" in window) {
-  loadVoices();
-  window.speechSynthesis.onvoiceschanged = () => {
-    loadVoices();
-  };
-}
+const blobUrlCache = new Map();
+const inflightRequests = new Map();
 
 export function getSpeechRecognition() {
   if (typeof window === "undefined") return null;
@@ -28,111 +17,156 @@ export function isSpeechSupported() {
 
 export function stopSpeaking() {
   currentPlayId += 1;
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  if (currentAudio) {
+    try {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+    currentAudio = null;
+  }
+  if (typeof window !== "undefined" && window.speechSynthesis) {
     window.speechSynthesis.cancel();
   }
 }
 
-function pickBestIndianVoice(lang) {
-  const voices = loadVoices();
-  if (!voices.length) return null;
-
-  const target = lang.toLowerCase();
-  const baseLang = target.slice(0, 2);
-
-  // Prefer natural/neural online voices (Google / Microsoft Swara / Neerja / Lekha)
-  const preferredKeywords = [
-    "swara",
-    "neerja",
-    "google हिन्दी",
-    "google hindi",
-    "lekha",
-    "heera",
-    "ravi",
-    "natural",
-    "online",
-    "google",
-  ];
-
-  const matchingLangVoices = voices.filter(
-    (v) =>
-      v.lang?.toLowerCase() === target ||
-      v.lang?.toLowerCase().startsWith(`${baseLang}-`)
-  );
-
-  for (const kw of preferredKeywords) {
-    const found = matchingLangVoices.find((v) =>
-      v.name?.toLowerCase().includes(kw)
-    );
-    if (found) return found;
-  }
-
-  return matchingLangVoices[0] || null;
+function base64ToBlobUrl(base64, mimeType = "audio/wav") {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  const blob = new Blob([bytes], { type: mimeType });
+  return URL.createObjectURL(blob);
 }
 
-function splitCleanSentences(text) {
+// Split into small clauses: first chunk <= 95 chars so Gemini generates it in ~1 second!
+function splitFastChunks(text) {
   const clean = text
     .replace(/[*#_`~]/g, "")
     .replace(/\s+/g, " ")
     .trim();
   if (!clean) return [];
-  return clean.match(/[^।.!?]+[।.!?]+|[^।.!?]+$/g) || [clean];
+
+  const clauses = clean.match(/[^।.!?,;:\n]+[।.!?,;:\n]+|[^।.!?,;:\n]+$/g) || [clean];
+  const chunks = [];
+  let buf = "";
+
+  for (const clause of clauses) {
+    const limit = chunks.length === 0 ? 95 : 220;
+    if ((buf + " " + clause).trim().length > limit && buf) {
+      chunks.push(buf.trim());
+      buf = clause;
+    } else {
+      buf = `${buf} ${clause}`.trim();
+    }
+  }
+  if (buf) chunks.push(buf.trim());
+  return chunks;
 }
 
-// Kept as a no-op export so existing imports continue working cleanly
-export function prewarmSpeech() {}
+async function fetchChunkBlobUrl(chunk, lang) {
+  const key = `${lang}:${chunk}`;
+  if (blobUrlCache.has(key)) return blobUrlCache.get(key);
+  if (inflightRequests.has(key)) return inflightRequests.get(key);
+
+  const promise = synthesizeSpeech({ data: { text: chunk, lang } })
+    .then((res) => {
+      inflightRequests.delete(key);
+      if (res?.ok && res.audioBase64) {
+        const url = base64ToBlobUrl(res.audioBase64, res.mimeType || "audio/wav");
+        blobUrlCache.set(key, url);
+        return url;
+      }
+      return null;
+    })
+    .catch(() => {
+      inflightRequests.delete(key);
+      return null;
+    });
+
+  inflightRequests.set(key, promise);
+  return promise;
+}
+
+export function prewarmSpeech(text, lang = "hi-IN") {
+  if (typeof window === "undefined" || !text?.trim()) return;
+  const chunks = splitFastChunks(text);
+  // Pre-warm first 2 chunks immediately when message renders
+  chunks.slice(0, 2).forEach((chunk) => {
+    fetchChunkBlobUrl(chunk, lang);
+  });
+}
+
+function browserFallbackSpeak(text, lang, { onStart, onEnd, onError } = {}) {
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    onError?.();
+    return false;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = lang;
+    utterance.rate = 0.96;
+    utterance.onstart = () => onStart?.();
+    utterance.onend = () => onEnd?.();
+    utterance.onerror = () => onError?.();
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    onError?.();
+    return false;
+  }
+}
 
 export function speak(text, lang = "hi-IN", { onStart, onEnd, onError } = {}) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text?.trim()) {
-    onError?.();
-    return false;
-  }
-
+  if (typeof window === "undefined" || !text?.trim()) return false;
   stopSpeaking();
   const playId = currentPlayId;
-  const sentences = splitCleanSentences(text);
+  const chunks = splitFastChunks(text);
+  if (!chunks.length) return false;
 
-  if (!sentences.length) {
-    onError?.();
-    return false;
-  }
+  // Launch all chunk fetches in parallel right away
+  const chunkPromises = chunks.map((chunk) => fetchChunkBlobUrl(chunk, lang));
 
-  const bestVoice = pickBestIndianVoice(lang);
-  let hasStarted = false;
+  (async () => {
+    let started = false;
+    for (let i = 0; i < chunkPromises.length; i += 1) {
+      if (playId !== currentPlayId) return;
+      const blobUrl = await chunkPromises[i];
+      if (playId !== currentPlayId) return;
 
-  // Queue sentence-by-sentence so Chrome never cuts off long applications mid-paragraph
-  sentences.forEach((sentence, index) => {
-    const utterance = new SpeechSynthesisUtterance(sentence.trim());
-    utterance.lang = bestVoice?.lang || lang;
-    if (bestVoice) utterance.voice = bestVoice;
-    utterance.rate = 0.96;
-    utterance.pitch = 1.0;
-
-    if (index === 0) {
-      utterance.onstart = () => {
-        if (playId === currentPlayId && !hasStarted) {
-          hasStarted = true;
-          onStart?.();
+      if (!blobUrl) {
+        if (!started) {
+          browserFallbackSpeak(text, lang, { onStart, onEnd, onError });
+        } else {
+          onEnd?.();
         }
-      };
+        return;
+      }
+
+      await new Promise((resolve) => {
+        const audio = new Audio(blobUrl);
+        currentAudio = audio;
+        audio.onplaying = () => {
+          if (!started) {
+            started = true;
+            onStart?.();
+          }
+        };
+        audio.onended = () => {
+          if (currentAudio === audio) currentAudio = null;
+          resolve();
+        };
+        audio.onerror = () => {
+          if (currentAudio === audio) currentAudio = null;
+          resolve();
+        };
+        audio.play().catch(() => resolve());
+      });
     }
+    if (playId === currentPlayId) onEnd?.();
+  })();
 
-    if (index === sentences.length - 1) {
-      utterance.onend = () => {
-        if (playId === currentPlayId) onEnd?.();
-      };
-    }
-
-    utterance.onerror = (e) => {
-      if (e?.error === "interrupted" || e?.error === "canceled") return;
-      if (playId === currentPlayId) onError?.();
-    };
-
-    window.speechSynthesis.speak(utterance);
-  });
-
-  // Trigger onStart immediately so the button switches to "Stop audio" with zero lag
-  onStart?.();
   return true;
 }
 
