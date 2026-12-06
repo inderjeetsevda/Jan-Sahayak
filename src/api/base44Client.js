@@ -1,6 +1,10 @@
-﻿const isBrowser = typeof window !== "undefined";
+﻿import { sendEmailOtp, verifyEmailOtp } from "@/lib/server-fns";
+
+const isBrowser = typeof window !== "undefined";
 const TOKEN_KEY = "jan_sahayak_token";
 const USER_KEY = "jan_sahayak_user";
+const USERS_DB_KEY = "jan_sahayak_registered_users";
+const PENDING_REG_KEY = "jan_sahayak_pending_reg";
 
 function readList(entity) {
   if (!isBrowser) return [];
@@ -14,6 +18,20 @@ function readList(entity) {
 function writeList(entity, items) {
   if (!isBrowser) return;
   window.localStorage.setItem(`jan_sahayak_${entity}`, JSON.stringify(items));
+}
+
+function readUsers() {
+  if (!isBrowser) return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(USERS_DB_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeUsers(users) {
+  if (!isBrowser) return;
+  window.localStorage.setItem(USERS_DB_KEY, JSON.stringify(users));
 }
 
 function createEntityStore(entity) {
@@ -90,12 +108,23 @@ export const base44 = {
       if (!raw) throw new Error("Not authenticated");
       return JSON.parse(raw);
     },
-    async loginViaEmailPassword(email) {
+    async loginViaEmailPassword(email, password) {
+      const cleanEmail = (email || "").toLowerCase().trim();
+      const users = readUsers();
+      const existing = users[cleanEmail];
+
+      if (!existing) {
+        throw new Error("Account not found. Please create an account first.");
+      }
+      if (existing.password !== password) {
+        throw new Error("Incorrect password. Please try again.");
+      }
+
       const user = {
-        id: "local-citizen",
-        email: email || "citizen@jansahayak.in",
-        full_name: (email || "Citizen").split("@")[0],
-        role: "admin",
+        id: existing.id,
+        email: cleanEmail,
+        full_name: existing.full_name,
+        role: existing.role || "citizen",
       };
       if (isBrowser) {
         window.localStorage.setItem(TOKEN_KEY, "local-session-token");
@@ -103,23 +132,73 @@ export const base44 = {
       }
       return { access_token: "local-session-token", user };
     },
-    async register({ email, full_name }) {
-      const user = {
-        id: "local-citizen",
-        email,
-        full_name: full_name || email.split("@")[0],
-        role: "admin",
-      };
-      if (isBrowser) {
-        window.localStorage.setItem(TOKEN_KEY, "local-session-token");
-        window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+    async register({ email, password, full_name }) {
+      const cleanEmail = (email || "").toLowerCase().trim();
+      const users = readUsers();
+      if (users[cleanEmail]) {
+        const err = new Error("This email is already verified. Please sign in.");
+        err.status = 400;
+        throw err;
       }
+
+      const res = await sendEmailOtp({ data: { email: cleanEmail } });
+      if (isBrowser) {
+        window.sessionStorage.setItem(
+          PENDING_REG_KEY,
+          JSON.stringify({
+            email: cleanEmail,
+            password,
+            full_name: full_name || cleanEmail.split("@")[0],
+            challengeToken: res.challengeToken,
+          })
+        );
+      }
+      return { ok: true };
+    },
+    async verifyOtp({ email, otpCode }) {
+      if (!isBrowser) throw new Error("Browser session required");
+      const raw = window.sessionStorage.getItem(PENDING_REG_KEY);
+      if (!raw) {
+        throw new Error("Registration session expired. Please submit the sign-up form again.");
+      }
+      const pending = JSON.parse(raw);
+      const cleanEmail = (email || pending.email).toLowerCase().trim();
+
+      await verifyEmailOtp({
+        data: {
+          email: cleanEmail,
+          otpCode: String(otpCode || "").trim(),
+          challengeToken: pending.challengeToken,
+        },
+      });
+
+      const user = {
+        id: crypto.randomUUID(),
+        email: cleanEmail,
+        full_name: pending.full_name,
+        role: "citizen",
+      };
+      const users = readUsers();
+      users[cleanEmail] = { ...user, password: pending.password };
+      writeUsers(users);
+
+      window.sessionStorage.removeItem(PENDING_REG_KEY);
+      window.localStorage.setItem(TOKEN_KEY, "local-session-token");
+      window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+
       return { access_token: "local-session-token", user };
     },
-    async verifyOtp() {
-      return { access_token: "local-session-token" };
-    },
-    async resendOtp() {
+    async resendOtp(email) {
+      if (!isBrowser) throw new Error("Browser session required");
+      const raw = window.sessionStorage.getItem(PENDING_REG_KEY);
+      const pending = raw ? JSON.parse(raw) : {};
+      const cleanEmail = (email || pending.email || "").toLowerCase().trim();
+
+      const res = await sendEmailOtp({ data: { email: cleanEmail } });
+      window.sessionStorage.setItem(
+        PENDING_REG_KEY,
+        JSON.stringify({ ...pending, email: cleanEmail, challengeToken: res.challengeToken })
+      );
       return { success: true };
     },
     async resetPasswordRequest() {

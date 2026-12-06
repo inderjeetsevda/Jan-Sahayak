@@ -388,3 +388,96 @@ Return ONLY one valid JSON object with these exact fields (no markdown, no extra
       };
     }
   });
+// ------------------------------------------------------
+// AUTHENTICATION — EMAIL OTP VIA RESEND
+// ------------------------------------------------------
+
+async function signOtpToken(email, otp, expiresAt, secret) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret || "jan-sahayak-otp-fallback-secret"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const payload = `${email.toLowerCase().trim()}:${otp}:${expiresAt}`;
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export const sendEmailOtp = createServerFn({ method: "POST" })
+  .validator(z.object({ email: z.string().email() }))
+  .handler(async ({ data }) => {
+    const email = data.email.toLowerCase().trim();
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) {
+      throw new Error("Email service (RESEND_API_KEY) is not configured on the server.");
+    }
+
+    const array = new Uint32Array(1);
+    crypto.getRandomValues(array);
+    const otp = String(100000 + (array[0] % 900000));
+    const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+    const signature = await signOtpToken(email, otp, expiresAt, process.env.GEMINI_API_KEY);
+
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: process.env.RESEND_FROM_EMAIL || "Jan Sahayak <onboarding@resend.dev>",
+        to: [email],
+        subject: `${otp} is your Jan Sahayak verification code`,
+        html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+          <h2 style="color:#0b2440;margin-top:0;">Jan Sahayak Verification</h2>
+          <p>Use the 6-digit code below to verify your email address:</p>
+          <div style="font-size:32px;font-weight:700;letter-spacing:6px;color:#0b2440;background:#f3f4f6;padding:16px;text-align:center;border-radius:8px;margin:20px 0;">${otp}</div>
+          <p style="color:#6b7280;font-size:13px;">This code expires in 10 minutes. If you did not request this, please ignore this email.</p>
+        </div>`,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      console.error("Resend OTP error:", errBody);
+      throw new Error("Could not send verification email. Please check your email address.");
+    }
+
+    return { ok: true, challengeToken: `${expiresAt}.${signature}` };
+  });
+
+export const verifyEmailOtp = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      email: z.string().email(),
+      otpCode: z.string().length(6),
+      challengeToken: z.string().min(10),
+    })
+  )
+  .handler(async ({ data }) => {
+    const email = data.email.toLowerCase().trim();
+    const [expStr, expectedSig] = data.challengeToken.split(".");
+    const expiresAt = Number(expStr);
+
+    if (!expiresAt || !expectedSig || Date.now() > expiresAt) {
+      throw new Error("Verification code expired. Click Resend to get a new code.");
+    }
+
+    const actualSig = await signOtpToken(
+      email,
+      data.otpCode.trim(),
+      expiresAt,
+      process.env.GEMINI_API_KEY
+    );
+
+    if (actualSig !== expectedSig) {
+      throw new Error("Invalid verification code. Please check your email and try again.");
+    }
+
+    return { ok: true, verified: true };
+  });
